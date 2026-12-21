@@ -1,193 +1,161 @@
-"""UUID version 7 (time-ordered) generation per RFC 9562.
+"""UUID version 7 (Unix Epoch time-ordered) generation per RFC 9562 §5.7.
 
-UUID v7 embeds a Unix millisecond timestamp in the high bits, making UUIDs
-naturally sortable by creation time. The bit layout is:
+UUID v7 embeds a 48-bit Unix millisecond timestamp in the most significant
+bits, making UUIDs naturally sort chronologically as both raw bytes and strings:
 
-    Bits  0-47  : Unix timestamp in milliseconds (big-endian, 48 bits)
-    Bits 48-51  : Version field = 0111 (version 7)
-    Bits 52-63  : rand_a: 12 random bits
-    Bits 64-65  : Variant field = 10 (RFC 9562)
-    Bits 66-127 : rand_b: 62 random bits
+    Bits  0-47  : unix_ts_ms (48-bit big-endian Unix milliseconds)
+    Bits 48-51  : ver = 0111 (version 7)
+    Bits 52-63  : rand_a (12-bit monotonic counter or random bits)
+    Bits 64-65  : var = 10 (RFC 9562 variant)
+    Bits 66-127 : rand_b (62 random bits)
 
-The timestamp is obtained via the `gettimeofday` libc function (FFI), which
-provides microsecond resolution. Only milliseconds are stored in the UUID.
-
-The `uuid7()` free function generates a stateless v7 UUID. For strict
-sub-millisecond monotonicity across successive calls, use `V7Generator`:
-
-    var gen = V7Generator()
-    var a = gen.generate()
-    var b = gen.generate()
-    # a < b is guaranteed even within the same millisecond.
-
-Example:
-
-    from uuid import uuid7
-
-    var a = uuid7()
-    var b = uuid7()
-    print(a.version())  # 7
+Provides:
+- `uuid7()`: Stateless single call using `clock_gettime(CLOCK_REALTIME)` and
+  OS CSPRNG entropy.
+- `uuid7_batch[N]()`: Single clock read + single OS CSPRNG syscall for `N`
+  monotonically ordered v7 UUIDs.
+- `V7Generator`: Caller-owned monotonic generator implementing RFC 9562 §6.2
+  Method 1 with safe counter-overflow timestamp advancement and clock-rollback
+  clamping, backed by a 4 KiB OS-CSPRNG `EntropyPool`.
+- `uuid7_from_timestamp(ms, rand_a, rand_b)`: Deterministic constructor.
+- `uuid7_extract_ms(u)`: Single-instruction 48-bit timestamp extraction.
 """
 
-from std.random import random_ui64
-from std.ffi import external_call
+from std.bit import byte_swap
+from std.collections import Array
+from std.memory import bitcast
+from uuid._platform import (
+    EntropyPool,
+    fill_os_random,
+    now_unix_ms,
+    os_random_16,
+)
 from uuid.core import UUID
 
 
-struct _Timeval:
-    """POSIX timeval structure for gettimeofday."""
-
-    var tv_sec: Int64
-    """Seconds since the Unix epoch."""
-
-    var tv_usec: Int64
-    """Microseconds component."""
-
-    def __init__(out self):
-        self.tv_sec = 0
-        self.tv_usec = 0
-
-
 @always_inline
-def _millis_since_epoch() -> UInt64:
-    """Return the current Unix timestamp in milliseconds via libc gettimeofday.
-
-    Returns:
-        Milliseconds elapsed since 1970-01-01T00:00:00Z.
-    """
-    var tv = _Timeval()
-    # Pass null (0) for the timezone argument (unused).
-    _ = external_call["gettimeofday", Int32](Pointer(to=tv), Int64(0))
-    return UInt64(tv.tv_sec) * 1000 + UInt64(tv.tv_usec) // 1000
-
-
-@always_inline
-def _pack_v7(ms: UInt64, rand_a: UInt16, rand_b: UInt64) -> UUID:
-    """Pack timestamp and random fields into a v7 UUID byte vector.
+def uuid7_from_timestamp(ms: UInt64, rand_a: UInt16, rand_b: UInt64) -> UUID:
+    """Construct a UUID v7 from explicit timestamp and random/counter fields.
 
     Args:
-        ms: Unix timestamp in milliseconds (48 bits used).
-        rand_a: 12-bit rand_a field.
-        rand_b: 62-bit rand_b field.
+        ms: 48-bit Unix timestamp in milliseconds.
+        rand_a: 12-bit `rand_a` field (low 12 bits used).
+        rand_b: 62-bit `rand_b` field (low 62 bits used).
 
     Returns:
-        A fully constructed UUID v7.
+        An RFC 9562 compliant UUID v7.
     """
-    var b = SIMD[DType.uint8, 16]()
-
-    # Bytes 0-5: 48-bit timestamp (big-endian).
-    b[0] = UInt8((ms >> 40) & 0xFF)
-    b[1] = UInt8((ms >> 32) & 0xFF)
-    b[2] = UInt8((ms >> 24) & 0xFF)
-    b[3] = UInt8((ms >> 16) & 0xFF)
-    b[4] = UInt8((ms >> 8) & 0xFF)
-    b[5] = UInt8(ms & 0xFF)
-
-    # Byte 6: version (0111) in high nibble, rand_a[11:8] in low nibble.
-    b[6] = 0x70 | UInt8((rand_a >> 8) & 0x0F)
-
-    # Byte 7: rand_a[7:0].
-    b[7] = UInt8(rand_a & 0xFF)
-
-    # Byte 8: variant (10) in high 2 bits, rand_b[61:56] in low 6 bits.
-    b[8] = 0x80 | UInt8((rand_b >> 58) & 0x3F)
-
-    # Bytes 9-15: remaining 56 bits of rand_b.
-    for i in range(7):
-        b[9 + i] = UInt8((rand_b >> UInt64(48 - i * 8)) & 0xFF)
-
-    return UUID(b)
+    var hi_be = (
+        ((ms & 0xFFFFFFFFFFFF) << 16) | UInt64(0x7000) | UInt64(rand_a & 0x0FFF)
+    )
+    var lo_be = UInt64(0x8000000000000000) | (rand_b & 0x3FFFFFFFFFFFFFFF)
+    var pair = SIMD[DType.uint64, 2](byte_swap(hi_be), byte_swap(lo_be))
+    return UUID(bitcast[DType.uint8, 16](pair))
 
 
-def uuid7() -> UUID:
-    """Generate a time-ordered UUID version 7 per RFC 9562.
+@always_inline
+def uuid7() raises -> UUID:
+    """Generate a stateless time-ordered UUID v7 using OS clock and OS CSPRNG.
 
-    Embeds a 48-bit Unix millisecond timestamp, a 12-bit `rand_a` field, and
-    62 random bits. This function is stateless; for strict sub-millisecond
-    monotonicity across successive calls, use `V7Generator` instead.
-
-    Returns:
-        A new UUID with version=7, variant=2 (RFC 9562), and a timestamp
-        equal to the current Unix time in milliseconds.
-
-    Example:
-
-        var a = uuid7()
-        var b = uuid7()
-        print(a.version())  # 7
+    For strict sub-millisecond monotonic ordering across rapid calls, use
+    `V7Generator` or `uuid7_batch[N]()`.
     """
-    var ms = _millis_since_epoch()
-    var rand_a = UInt16(random_ui64(0, 0x0FFF) & 0x0FFF)
-    var rand_b = random_ui64(0, UInt64.MAX)
-    return _pack_v7(ms, rand_a, rand_b)
+    var ms = now_unix_ms()
+    var rnd = bitcast[DType.uint64, 2](os_random_16())
+    return uuid7_from_timestamp(ms, UInt16(rnd[0] & 0x0FFF), rnd[1])
 
 
-struct V7Generator:
-    """Stateful UUID v7 generator that guarantees strict monotonic ordering.
+def uuid7_batch[N: Int]() raises -> Array[UUID, N]:
+    """Generate `N` strictly monotonically ordered UUID v7 values in one OS call.
 
-    Maintains a last-seen millisecond timestamp and a `rand_a` counter.
-    Within the same millisecond, the counter is incremented so successive
-    UUIDs remain strictly ordered even at sub-millisecond call rates.
+    Performs a single `clock_gettime` and a single OS CSPRNG fill for all `N`
+    UUIDs, incrementing the 12-bit `rand_a` counter (and advancing `ms` on
+    rollover) so `result[0] < result[1] < ... < result[N - 1]` always holds.
+    """
+    var result = Array[UUID, N](uninitialized=True)
+    comptime if N > 0 and N <= 4:
+        var ms = now_unix_ms()
+        # Need 2 bytes for initial rand_a + 8 bytes per UUID for rand_b.
+        var raw_buf = Array[UInt8, N * 8 + 8](uninitialized=True)
+        var ptr = raw_buf.unsafe_ptr()
+        fill_os_random(ptr, N * 8 + 8)
+        var rand_a = UInt16(
+            bitcast[DType.uint64, 1](ptr.unsafe_load[width=8, alignment=1](0))[
+                0
+            ]
+            & 0x07FF
+        )
+        for i in range(N):
+            var rand_b = bitcast[DType.uint64, 1](
+                ptr.unsafe_load[width=8, alignment=1](8 + i * 8)
+            )[0]
+            result[i] = uuid7_from_timestamp(ms, rand_a, rand_b)
+            rand_a += 1
+            if rand_a > 0x0FFF:
+                ms += 1
+                rand_a = 0
+    elif N > 4:
+        var ms = now_unix_ms()
+        var pool = EntropyPool()
+        var rand_a = pool.next_u16() & 0x07FF
+        for i in range(N):
+            var rand_b = pool.next_u64()
+            result[i] = uuid7_from_timestamp(ms, rand_a, rand_b)
+            rand_a += 1
+            if rand_a > 0x0FFF:
+                ms += 1
+                rand_a = 0
+    return result^
 
-    Example:
 
-        var gen = V7Generator()
-        var a = gen.generate()
-        var b = gen.generate()
-        # String(a) < String(b) is guaranteed.
+struct V7Generator(Copyable, Movable):
+    """Stateful UUID v7 generator guaranteeing strict sub-millisecond monotonicity.
+
+    Implements RFC 9562 §6.2 Method 1 (Fixed-Bit-Length Dedicated Counter):
+    - On each new millisecond, seeds the 12-bit `rand_a` counter with 11 random
+      bits (MSB cleared to 0) so at least 2,048 monotonic increments fit before
+      counter saturation.
+    - Within the same millisecond (or on wall-clock rollback), increments
+      `rand_a`; if `rand_a` exceeds `0x0FFF`, safely advances `_last_ms += 1`
+      and resets `rand_a = 0` so strict ordering is never violated.
+    - Backed by a caller-owned 4 KiB OS-CSPRNG `EntropyPool`.
     """
 
+    var _pool: EntropyPool
     var _last_ms: UInt64
-    """Last emitted timestamp in milliseconds."""
-
     var _rand_a: UInt16
-    """Monotonicity counter for the rand_a field."""
 
     def __init__(out self):
-        """Initialize the generator with zeroed state."""
+        """Initialize the generator with zeroed state and a fresh entropy pool.
+        """
+        self._pool = EntropyPool()
         self._last_ms = 0
         self._rand_a = 0
 
-    def generate(mut self) -> UUID:
-        """Generate the next monotonically ordered UUID v7.
-
-        Returns:
-            A UUID v7 that compares greater than all UUIDs previously
-            emitted by this generator instance.
-        """
-        var ms = _millis_since_epoch()
-        if ms <= self._last_ms:
-            ms = self._last_ms
-            self._rand_a = self._rand_a + 1
+    @always_inline
+    def generate_at(mut self, ms: UInt64) raises -> UUID:
+        """Generate the next strictly monotonic UUID v7 at timestamp `ms`."""
+        var ts = ms & 0xFFFFFFFFFFFF
+        if ts > self._last_ms:
+            self._last_ms = ts
+            self._rand_a = self._pool.next_u16() & 0x07FF
         else:
-            self._last_ms = ms
-            self._rand_a = UInt16(random_ui64(0, 0x0FFF) & 0x0FFF)
-        var rand_b = random_ui64(0, UInt64.MAX)
-        return _pack_v7(ms, self._rand_a, rand_b)
+            self._rand_a += 1
+            if self._rand_a > 0x0FFF:
+                self._last_ms = (self._last_ms + 1) & 0xFFFFFFFFFFFF
+                self._rand_a = 0
+            ts = self._last_ms
+        var rand_b = self._pool.next_u64()
+        return uuid7_from_timestamp(ts, self._rand_a, rand_b)
+
+    @always_inline
+    def generate(mut self) raises -> UUID:
+        """Generate the next strictly monotonic UUID v7."""
+        return self.generate_at(now_unix_ms())
 
 
+@always_inline
 def uuid7_extract_ms(u: UUID) -> UInt64:
-    """Extract the Unix millisecond timestamp embedded in a v7 UUID.
-
-    Reads the 48-bit timestamp from bytes 0-5 of the UUID.
-
-    Args:
-        u: A UUID version 7 value.
-
-    Returns:
-        The Unix timestamp in milliseconds encoded in the UUID.
-
-    Example:
-
-        var id = uuid7()
-        var ms = uuid7_extract_ms(id)
-        print(ms)  # e.g. 1704067200000
-    """
-    var ms: UInt64 = 0
-    ms = ms | (UInt64(u.bytes[0]) << 40)
-    ms = ms | (UInt64(u.bytes[1]) << 32)
-    ms = ms | (UInt64(u.bytes[2]) << 24)
-    ms = ms | (UInt64(u.bytes[3]) << 16)
-    ms = ms | (UInt64(u.bytes[4]) << 8)
-    ms = ms | UInt64(u.bytes[5])
-    return ms
+    """Extract the 48-bit Unix millisecond timestamp from a UUID v7."""
+    var hi = byte_swap(bitcast[DType.uint64, 2](u.bytes)[0])
+    return hi >> 16

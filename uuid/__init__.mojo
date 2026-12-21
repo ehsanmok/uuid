@@ -1,135 +1,105 @@
-"""Fast UUID v4 and v7 generation for Mojo with SIMD-accelerated hex encoding.
+"""Complete, RFC 9562-compliant, SIMD-accelerated UUID library for Mojo.
 
-`uuid` is a zero-dependency Mojo library for generating and parsing
-Universally Unique Identifiers (UUIDs) per [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562).
-All 16 UUID bytes are stored in a single `SIMD[DType.uint8, 16]` register,
-and hex encoding/decoding uses vectorized SIMD arithmetic for maximum speed.
+`uuid` is a zero-dependency Mojo package supporting all RFC 9562 UUID versions
+(v1, v3, v4, v5, v6, v7, v8), special forms (Nil and Max), standard namespaces,
+multi-format SIMD parsing and formatting, total ordering (`Comparable`), and
+standard library hashing (`Hashable`).
+
+All 16 UUID bytes live in a single `SIMD[DType.uint8, 16]` register. Hex
+encoding, dashed formatting, and multi-format parsing run branchlessly across
+32 SIMD lanes with zero per-character allocations, while generation uses
+cross-platform OS CSPRNG (`getrandom` on Linux, `arc4random_buf` on macOS) and
+caller-owned 4 KiB entropy pools for multi-hundred-million UUID/s throughput.
 
 ## Quick Start
 
 ```mojo
-from uuid import UUID, uuid4, uuid7
+from uuid import (
+    UUID,
+    NAMESPACE_DNS,
+    V7Generator,
+    uuid4,
+    uuid4_batch,
+    uuid5,
+    uuid7,
+    uuid7_extract_ms,
+)
 
-# Generate a random UUID (version 4)
-var id = uuid4()
-print(id)            # e.g. "a8098c1a-f86e-11da-bd1a-00112444be1e"
-print(id.version())  # 4
-print(id.variant())  # 2 (RFC 9562)
-
-# Generate a time-ordered UUID (version 7)
+# Random UUID v4 and time-ordered UUID v7
+var id4 = uuid4()
 var id7 = uuid7()
-print(id7.version())  # 7
+print(id4, id7, uuid7_extract_ms(id7))
 
-# Parse from string
-var parsed = UUID.parse("550e8400-e29b-41d4-a716-446655440000")
-print(parsed.to_hex())  # "550e8400e29b41d4a716446655440000"
+# Deterministic name-based UUID v5 (pure-Mojo SHA-1, zero external deps)
+var site = uuid5(NAMESPACE_DNS, "www.example.com")
 
-# Nil UUID
-var nil = UUID.nil()
-print(nil.is_nil())  # True
+# Parse canonical, compact hex, {braced}, or urn:uuid:...
+var parsed = UUID.parse("urn:uuid:550e8400-e29b-41d4-a716-446655440000")
+print(parsed.to_hex(), parsed.to_urn(), parsed.to_braced())
 
-# Batch generation (100 v4 UUIDs in one call)
-var ids = uuid4_batch[100]()
+# Strict monotonic v7 sequence & single-syscall batch generation
+var gen = V7Generator()
+var a = gen.generate()
+var b = gen.generate()
+assert_true(a < b)
+var batch = uuid4_batch[100]()
 ```
-
-## Supported UUID Versions
-
-| Version | Function      | Description                                      |
-|---------|---------------|--------------------------------------------------|
-| v4      | `uuid4()`     | Fully random, RFC 9562 compliant                 |
-| v7      | `uuid7()`     | Unix ms timestamp + random, monotonically sorted |
-| nil     | `UUID.nil()`  | All-zero special-form UUID                       |
-
-## Performance
-
-All UUID bytes live in a single `SIMD[DType.uint8, 16]` register:
-
-- **Hex encoding**: vectorized nibble extraction + branch-free select across all
-  16 bytes simultaneously, interleaved via compile-time shuffle.
-- **Parsing**: SIMD arithmetic on 32 hex characters in parallel.
-- **v4 generation**: 2 calls to `random_ui64()` + 2 SIMD bit-mask operations.
-- **v7 generation**: 1 `gettimeofday` syscall + `random_ui64()` + SIMD packing.
-
-## UUID Format (RFC 9562)
-
-```
-xxxxxxxx-xxxx-Mxxx-Nxxx-xxxxxxxxxxxx
-         |    |    |
-         |    |    +-- N: variant bits (high 2 bits of byte 8, = 10 for RFC)
-         |    +------- M: version digit (4 or 7)
-         +------------ timestamp (v7) or random (v4)
-```
-
-UUID v4 bit layout:
-
-```
- 0                   1                   2                   3
- 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|                           random_a                            |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|          random_b             |Ver|       random_c            |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|Var|                       random_d                            |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|                           random_e                            |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-```
-
-UUID v7 bit layout:
-
-```
- 0                   1                   2                   3
- 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|                        unix_ts_ms (high 32)                   |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|     unix_ts_ms (low 16)       |  ver  |       rand_a          |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|var|                        rand_b                             |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|                           rand_b (cont)                       |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-```
-
-## API Reference
-
-### UUID struct
-
-| Method / Field                 | Description                                      |
-|-------------------------------|--------------------------------------------------|
-| `UUID.parse(s) raises -> UUID` | Parse from 36-char dashed string                |
-| `UUID.nil() -> UUID`           | All-zero nil UUID                               |
-| `String(u)` / `write_to`      | 36-char dashed string `xxxxxxxx-...-xxxx`       |
-| `u.to_hex() -> String`         | 32-char hex string (no dashes)                  |
-| `u.version() -> Int`           | Version field (4, 7, ...)                       |
-| `u.variant() -> Int`           | Variant field (2 = RFC 9562)                    |
-| `u.is_nil() -> Bool`           | True if all 128 bits are zero                   |
-| `u == other` / `u != other`    | Equality comparison                             |
-| `hash(u)`                      | Hash for use in sets / dicts                    |
-| `u.to_bytes()`                 | Raw bytes as `Array[UInt8, 16]`                 |
-| `u.bytes`                      | Direct `SIMD[DType.uint8, 16]` access           |
-
-### Generation functions
-
-| Function              | Description                                    |
-|-----------------------|------------------------------------------------|
-| `uuid4() -> UUID`     | Random v4 UUID (RFC 9562)                      |
-| `uuid4_batch[N]()`    | N random v4 UUIDs in one call                  |
-| `uuid7() -> UUID`     | Time-ordered v7 UUID with monotonicity         |
-| `uuid7_extract_ms(u)` | Extract Unix ms timestamp from a v7 UUID       |
 
 ## Modules
 
-| Module           | Description                                            |
-|------------------|--------------------------------------------------------|
-| uuid.core        | `UUID` struct: storage, parse, format, equality, hash  |
-| uuid.v4          | `uuid4()` and `uuid4_batch[N]()` random generation     |
-| uuid.v7          | `uuid7()` time-ordered generation, timestamp extract   |
-| uuid.simd_hex    | SIMD hex encode/decode primitives                      |
+| Module | Responsibility |
+|---|---|
+| `uuid.core` | `UUID`, `Version`, `Variant`, RFC 9562 namespaces, SIMD parse/format/compare/hash |
+| `uuid.simd_hex` | 32-lane branchless SIMD hex encode, decode, and 36-byte dashed formatter |
+| `uuid.v1_v6` | Gregorian time-based v1 and sortable v6, `V1Generator`, `V6Generator`, v1<->v6 conversion |
+| `uuid.v3_v5` | Deterministic name-based v3 (MD5) and v5 (SHA-1) |
+| `uuid.v4` | Random v4: `uuid4()`, `uuid4_batch[N]()`, `V4Generator` |
+| `uuid.v7` | Unix-ms time-ordered v7: `uuid7()`, `uuid7_batch[N]()`, `V7Generator`, `uuid7_extract_ms()` |
+| `uuid.v8` | Custom 122-bit v8: `uuid8()`, `uuid8_from_bytes()` |
+| `uuid.generator` | Unified `Generator` owning one `EntropyPool` and monotonic v1/v6/v7 state |
 """
 
-from .core import UUID
-from .v4 import uuid4, uuid4_batch
-from .v7 import uuid7, uuid7_extract_ms, V7Generator
-from .simd_hex import hex_encode_16, hex_decode_32, nibble_to_hex
+from .core import (
+    NAMESPACE_DNS,
+    NAMESPACE_OID,
+    NAMESPACE_URL,
+    NAMESPACE_X500,
+    UUID,
+    Variant,
+    Version,
+)
+from .generator import Generator
+from .simd_hex import (
+    hex_decode_32,
+    hex_decode_32_simd,
+    hex_encode_16,
+    hex_encode_16_upper,
+    hex_encode_36_dashed,
+    nibble_to_hex,
+    parse_canonical_36_simd,
+    write_dashed_36,
+)
+from .v1_v6 import (
+    V1Generator,
+    V6Generator,
+    uuid1,
+    uuid1_extract_timestamp_100ns,
+    uuid1_extract_unix_ms,
+    uuid1_from_parts,
+    uuid1_from_v6,
+    uuid6,
+    uuid6_extract_timestamp_100ns,
+    uuid6_extract_unix_ms,
+    uuid6_from_parts,
+    uuid6_from_v1,
+)
+from .v3_v5 import uuid3, uuid3_bytes, uuid5, uuid5_bytes
+from .v4 import V4Generator, uuid4, uuid4_batch
+from .v7 import (
+    V7Generator,
+    uuid7,
+    uuid7_batch,
+    uuid7_extract_ms,
+    uuid7_from_timestamp,
+)
+from .v8 import uuid8, uuid8_from_bytes
