@@ -9,9 +9,7 @@ summary: Feature-complete, zero-dependency RFC 9562 UUID library for Mojo with 3
 
 `uuid` is a zero-dependency, [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562.html)-compliant UUID library for Mojo. Every `UUID` is stored directly in a single 16-byte register (`SIMD[DType.uint8, 16]`) and supports all eight standard versions (**v1, v3, v4, v5, v6, v7, v8**) plus **Nil** and **Max** sentinels.
 
-On an Intel Xeon 8488C running Mojo 1.3, `uuid v1.0.0` generates cryptographically secure v4 UUIDs in **4.53 ns** (~221M/s), parses canonical strings in **4.38 ns**, formats 36-byte dashed ASCII with zero heap allocations in **1.65 ns**, and computes pure-Mojo SHA-1 v5 UUIDs in **92.7 ns** — up to **374× faster** than `uuid v0.2.3` and **295× faster** than CPython's `uuid` module.
-
-![uuid v1.0.0 architecture overview](diagrams/architecture-overview.excalidraw.svg)
+On an Intel Xeon 8488C running Mojo 1.3, `uuid v1.0.0` generates cryptographically secure v4 UUIDs in **4.53 ns** (~221M/s), parses canonical strings in **4.38 ns**, formats 36-byte dashed ASCII with zero heap allocations in **1.65 ns**, and computes pure-Mojo SHA-1 v5 UUIDs in **92.7 ns** — up to **374× faster** than `uuid v0.2.3` and **295× faster** than CPython's `uuid` module. See the [Architecture & SIMD Internals](architecture.md) page for the full module diagram, 32-lane SIMD hex pipeline, and ChaCha20 CSPRNG design.
 
 ## Choose your starting point
 
