@@ -1,0 +1,51 @@
+[site]
+title = "uuid — RFC 9562 SIMD UUID Library for Mojo"
+description = "Feature-complete, zero-dependency RFC 9562 UUID library for Mojo covering v1, v3, v4, v5, v6, v7, v8, Nil & Max with 32-lane SIMD hex codecs and 8-wide SIMD ChaCha20 CSPRNG."
+repository = "https://github.com/ehsanmok/uuid"
+
+[theme]
+accent = "#6366f1"
+mode = "auto"
+custom_css = "docs/brand.css"
+footer = "uuid v1.0.0 · MIT"
+
+[nav]
+order = [
+  "core",
+  "v4",
+  "v7",
+  "v3_v5",
+  "v1_v6",
+  "v8",
+  "generator",
+  "simd_hex",
+]
+hide = [
+  "_platform",
+  "_hash",
+  "uuid._platform",
+  "uuid._hash",
+]
+links = [
+  "Getting Started|/docs/getting-started/index.html",
+  "Versions|/docs/versions/index.html",
+  "Benchmarks|/docs/benchmarks/index.html",
+]
+
+[pages]
+dir = "docs"
+title = "Docs"
+sections = ["Getting Started", "Guides", "Reference"]
+
+[llms]
+enabled = true
+summary = "Feature-complete, zero-dependency RFC 9562 UUID library for Mojo implementing all versions (v1, v3, v4, v5, v6, v7, v8), Nil & Max UUIDs, standard namespaces, 32-lane branchless SIMD hex encoding/decoding, pure-Mojo MD5 & SHA-1, and an OS-seeded 8-wide SIMD ChaCha20 CSPRNG."
+notes = """
+Inside a clone of uuid, pass `-I .` (`pixi run mojo -I . file.mojo` or `pixi run tests`).
+Key rules:
+(1) Everything public is re-exported from `uuid`: `from uuid import UUID, uuid1, uuid3, uuid4, uuid5, uuid6, uuid7, uuid8, V4Generator, V7Generator, Generator, NAMESPACE_DNS, Version, Variant`.
+(2) `UUID` is a 16-byte register-resident `SIMD[DType.uint8, 16]` value implementing `Comparable`, `Equatable`, `Hashable` (usable in `Dict[UUID, V]` and `Set[UUID]`), `Writable`, `Copyable`, `ImplicitlyCopyable`, `Movable`, and `Defaultable`.
+(3) For hot loops, reuse a caller-owned `V4Generator`, `V7Generator`, `V6Generator`, `V1Generator`, or unified `Generator` (~4.5 ns/UUID for v4, ~29 ns/UUID for monotonic v7) or call `uuid4_batch[N]()` / `uuid7_batch[N]()`.
+(4) `UUID.parse(s)` accepts canonical (36), compact hex (32), braced (38), and case-insensitive `urn:uuid:` (45) formats; use `UUID.parse_canonical(s)` for the 4.38 ns strict fast path, `UUID.try_parse(s)` for non-raising parsing, and `UUID.parse_comptime["..."]()` for compile-time constants.
+(5) For zero heap allocations when formatting, use `u.to_ascii_bytes()` (1.65 ns), `u.to_hex_bytes()` (1.88 ns), or `u.format_into(buf)`.
+"""

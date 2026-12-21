@@ -6,11 +6,13 @@ on:
     paths-ignore:
       - 'README.md'
       - 'LICENSE'
+      - 'docs/**'
   pull_request:
     branches: [main]
     paths-ignore:
       - 'README.md'
       - 'LICENSE'
+      - 'docs/**'
   workflow_dispatch:
 
 concurrency:
@@ -42,3 +44,9 @@ jobs:
 
       - name: Run tests
         run: pixi run tests
+
+      - name: Run examples
+        run: pixi run example
+
+      - name: Check formatting
+        run: pixi run format-check

@@ -1,14 +1,14 @@
 [workspace]
-authors = ["ehsanmok <ehsanmok@users.noreply.github.com>"]
+authors = ["ehsanmok <6980212+ehsanmok@users.noreply.github.com>"]
 channels = ["https://conda.modular.com/max", "conda-forge"]
 name = "uuid"
-platforms = ["linux-64", "osx-arm64"]
-version = "0.2.3"
+platforms = ["linux-64", "linux-aarch64", "osx-arm64"]
+version = "1.0.0"
 preview = ["pixi-build"]
 
 [package]
 name = "uuid"
-version = "0.2.3"
+version = "1.0.0"
 publish = true
 
 [package.build]
@@ -26,28 +26,32 @@ publish = true
 backend = { name = "pixi-build-rattler-build", version = ">=0.3.13" }
 
 [dependencies]
-uuid = { path = "." }
 mojo = ">=1.3.0,<2.0.0"
 
 [feature.dev.dependencies]
-pre-commit = ">=4.2.0,<5"
-mojodoc = { git = "https://github.com/ehsanmok/mojodoc.git", tag = "v0.1.3" }
+mojodoc = { git = "https://github.com/ehsanmok/mojodoc.git", branch = "main" }
 
 [environments]
-default = { features = ["dev"], solve-group = "default" }
+default = { solve-group = "default" }
 dev = { features = ["dev"], solve-group = "default" }
 
-[tasks]
-# Format
-install-pre-commit = "pre-commit install"
-format = { cmd = "mojo format uuid tests examples benchmark", depends-on = ["install-pre-commit"] }
+[feature.dev.tasks]
+format = "mojo format uuid tests examples benchmark"
+docs = "mojodoc build ./uuid --open"
+docs-build = "mojodoc build ./uuid --out-dir target/doc --base-url /uuid/"
 
+[tasks]
 # Tests
-tests = "mojo -I . tests/test_core.mojo && mojo -I . tests/test_v4.mojo && mojo -I . tests/test_v7.mojo && mojo -I . tests/test_simd_hex.mojo"
+tests = "mojo -I . tests/test_core.mojo && mojo -I . tests/test_simd_hex.mojo && mojo -I . tests/test_v1_v6.mojo && mojo -I . tests/test_v3_v5.mojo && mojo -I . tests/test_v4.mojo && mojo -I . tests/test_v7.mojo && mojo -I . tests/test_v8.mojo && mojo -I . tests/test_generator.mojo && mojo -I . tests/test_rfc9562.mojo"
 test-core = "mojo -I . tests/test_core.mojo"
+test-simd-hex = "mojo -I . tests/test_simd_hex.mojo"
+test-v1-v6 = "mojo -I . tests/test_v1_v6.mojo"
+test-v3-v5 = "mojo -I . tests/test_v3_v5.mojo"
 test-v4 = "mojo -I . tests/test_v4.mojo"
 test-v7 = "mojo -I . tests/test_v7.mojo"
-test-simd-hex = "mojo -I . tests/test_simd_hex.mojo"
+test-v8 = "mojo -I . tests/test_v8.mojo"
+test-generator = "mojo -I . tests/test_generator.mojo"
+test-rfc9562 = "mojo -I . tests/test_rfc9562.mojo"
 
 # Examples
 example = "mojo -I . examples/example.mojo"
@@ -55,7 +59,5 @@ example = "mojo -I . examples/example.mojo"
 # Benchmark
 bench = "mojo -I . benchmark/bench.mojo"
 
-# Docs
-docs = "mojodoc ./uuid --open"
-docs-build = "mojodoc ./uuid --out-dir target/doc --base-url /uuid/"
-
+# Format check (read-only; runs under lean default env)
+format-check = "bash -c 'mojo format uuid tests examples benchmark && git diff --exit-code uuid tests examples benchmark || (echo \"Error: Code is not formatted. Run \\\"pixi run -e dev format\\\" to fix.\" && exit 1)'"
