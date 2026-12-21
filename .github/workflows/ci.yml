@@ -39,8 +39,12 @@ jobs:
         with:
           # Pinned so CI is reproducible; bump together with the setup-pixi action.
           pixi-version: v0.83.0
+          environments: default
           cache: false
           post-cleanup: false
+
+      - name: Verify warning-free compilation
+        run: pixi run mojo precompile -Werror uuid -o /tmp/uuid.mojoc && rm -f /tmp/uuid.mojoc
 
       - name: Run tests
         run: pixi run tests
