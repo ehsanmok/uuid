@@ -28,6 +28,12 @@
   --border-default: rgba(15, 23, 42, 0.16);
 }
 
+.logo-img {
+  height: 28px;
+  width: 28px;
+  border-radius: 6px;
+}
+
 /* Keep top navbar links and search bar cleanly separated on every viewport */
 .header-left {
   flex-shrink: 0;

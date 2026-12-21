@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none" role="img" aria-label="uuid favicon">
+  <defs>
+    <linearGradient id="fbg" x1="2" y1="2" x2="30" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#19203d"/>
+      <stop offset="100%" stop-color="#0b0f1f"/>
+    </linearGradient>
+    <linearGradient id="fu" x1="7" y1="5" x2="25" y2="23" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a5b4fc"/>
+      <stop offset="48%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+    <linearGradient id="fspark" x1="16" y1="6" x2="16" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Crisp dark squircle -->
+  <rect x="1" y="1" width="30" height="30" rx="7.5" fill="url(#fbg)" stroke="#6366f1" stroke-opacity="0.45" stroke-width="1"/>
+
+  <!-- High-contrast bold U mark optimized for 16x16 legibility -->
+  <path
+    d="M8.5 7.5 V15.8 C8.5 19.6 11.3 21.5 16 21.5 C20.7 21.5 23.5 19.6 23.5 15.8 V7.5"
+    stroke="url(#fu)"
+    stroke-width="3.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Crisp RFC 9562 amber spark inside the U -->
+  <path
+    d="M16 6.2 L17.9 10.1 L21.8 12 L17.9 13.9 L16 17.8 L14.1 13.9 L10.2 12 L14.1 10.1 Z"
+    fill="url(#fspark)"
+  />
+
+  <!-- Compact 8-4-4-12 UUID rhythm bar at the bottom -->
+  <rect x="5" y="25" width="6.5" height="2.4" rx="1.2" fill="#818cf8"/>
+  <rect x="13" y="25" width="3.8" height="2.4" rx="1.2" fill="#fbbf24"/>
+  <rect x="18.3" y="25" width="8.7" height="2.4" rx="1.2" fill="#22d3ee"/>
+</svg>

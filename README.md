@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.svg" alt="uuid logo" width="84" height="84">
+</p>
+
 # uuid
 
 [![CI](https://github.com/ehsanmok/uuid/actions/workflows/ci.yml/badge.svg)](https://github.com/ehsanmok/uuid/actions)

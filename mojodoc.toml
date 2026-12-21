@@ -6,6 +6,8 @@ repository = "https://github.com/ehsanmok/uuid"
 [theme]
 accent = "#6366f1"
 mode = "auto"
+logo = "docs/logo.svg"
+favicon = "docs/favicon.svg"
 custom_css = "docs/brand.css"
 footer = "uuid v1.0.0 · MIT"
 
