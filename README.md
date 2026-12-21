@@ -13,9 +13,8 @@
 </p>
 
 <p align="center">
-  <strong>Zero-dependency, RFC 9562-compliant SIMD UUID library for Mojo 🔥</strong><br>
-  All 8 versions (v1, v3, v4, v5, v6, v7, v8), Nil &amp; Max, 32-lane branchless SIMD hex codecs, pure-Mojo MD5/SHA-1, and an OS-seeded 8-wide SIMD ChaCha20 CSPRNG.<br>
-  Read the full docs, guides, and API reference at <a href="https://ehsanmok.github.io/uuid/">ehsanmok.github.io/uuid</a>.
+  Zero-dependency RFC 9562 UUID library for Mojo. Supports v1, v3, v4, v5, v6, v7, v8, Nil, and Max with 32-lane SIMD hex codecs, pure-Mojo MD5 and SHA-1, and an OS-seeded ChaCha20 CSPRNG.<br>
+  Full docs and API reference at <a href="https://ehsanmok.github.io/uuid/">ehsanmok.github.io/uuid</a>.
 </p>
 
 ```mojo
@@ -30,20 +29,21 @@ def main() raises:
     var fast_v4 = gen.generate()
 
     var mono = V7Generator()                               # strictly monotonic v7 (RFC 9562 §6.2)
-    print(mono.generate() < mono.generate())               # True — even within the same ms
+    print(mono.generate() < mono.generate())               # True, even within the same ms
 
     var parsed = UUID.parse("urn:uuid:550e8400-e29b-41d4-a716-446655440000")
     var ascii_36 = parsed.to_ascii_bytes()                 # 1.65 ns zero-allocation format
 ```
 
-## Why `uuid`
+## What it includes
 
-- **Complete RFC 9562 coverage**: **v1**, **v3** (MD5), **v4** (CSPRNG), **v5** (SHA-1), **v6** (sortable Gregorian + lossless `v1 ↔ v6` conversion), **v7** (Unix ms + rollover-safe §6.2 Method 1 monotonicity), **v8** (custom), **Nil**, **Max**, and all four §6.6 namespaces (`NAMESPACE_DNS`, `NAMESPACE_URL`, `NAMESPACE_OID`, `NAMESPACE_X500`).
-- **Zero external runtime dependencies**: pure Mojo + direct POSIX `libc` FFI (`getrandom(2)` on Linux with `/dev/urandom` fallback, `arc4random_buf` on macOS, `clock_gettime(CLOCK_REALTIME)`). Tested in CI on both Linux and macOS.
-- **16-byte register-resident value**: `UUID` wraps a single `SIMD[DType.uint8, 16]` and implements `Comparable`, `Equatable`, `Hashable` (native `Dict[UUID, V]` & `Set[UUID]` keys), `Writable`, `Defaultable`, `Copyable`, `ImplicitlyCopyable`, and `Movable`.
-- **32-lane branchless SIMD hex engine**: parses canonical (36), compact hex (32), `{braced}` (38), and case-insensitive `urn:uuid:` (45) strings in **4.2–5.6 ns**, supports `UUID.parse_comptime["..."]()` at compile time, and formats 36-byte dashed ASCII with zero heap allocations in **1.65 ns**.
-- **Cryptographically secure high-throughput generators**: caller-owned `V4Generator`, `V7Generator`, `V6Generator`, `V1Generator`, and unified `Generator` backed by an OS-seeded RFC 8439 8-wide SIMD ChaCha20 CSPRNG with DJB fast-key-erasure forward secrecy — zero global mutable state, lock-free, and copy/fork-safe.
-- **Verified against official test vectors**: 56 tests across 9 suites covering RFC 9562 §5.9, §5.10, §6.6, Appendix A.1–A.6, Appendix B.1–B.2, RFC 8439 §2.3.2 ChaCha20, RFC 1321 MD5, and FIPS 180-4 SHA-1.
+`uuid` implements RFC 9562 in pure Mojo with direct POSIX `libc` calls (`getrandom(2)` on Linux with `/dev/urandom` fallback, `arc4random_buf` on macOS, and `clock_gettime(CLOCK_REALTIME)`). It has no external runtime dependencies and runs CI on both Linux and macOS.
+
+- All RFC 9562 versions and sentinels: v1, v3 (MD5), v4 (CSPRNG), v5 (SHA-1), v6 (sortable Gregorian with lossless v1/v6 conversion), v7 (Unix milliseconds with rollover-safe §6.2 Method 1 monotonicity), v8 (custom), `UUID.nil()`, `UUID.max()`, and the four §6.6 namespaces (`NAMESPACE_DNS`, `NAMESPACE_URL`, `NAMESPACE_OID`, `NAMESPACE_X500`).
+- Register-resident 16-byte value: `UUID` wraps a single `SIMD[DType.uint8, 16]` and implements `Comparable`, `Equatable`, `Hashable` (usable directly in `Dict[UUID, V]` and `Set[UUID]`), `Writable`, `Defaultable`, `Copyable`, `ImplicitlyCopyable`, and `Movable`.
+- 32-lane branchless SIMD hex codec: parses canonical (36-byte), compact hex (32-byte), `{braced}` (38-byte), and case-insensitive `urn:uuid:` (45-byte) strings in 4.2 to 5.6 ns, evaluates literals at compile time with `UUID.parse_comptime["..."]()`, and formats 36-byte dashed ASCII with zero heap allocations in 1.65 ns.
+- Caller-owned high-throughput generators: `V4Generator`, `V7Generator`, `V6Generator`, `V1Generator`, and unified `Generator` use an OS-seeded RFC 8439 8-wide SIMD ChaCha20 CSPRNG with DJB fast-key-erasure forward secrecy. There is no global mutable state, and copying a generator forces a fresh OS seed.
+- Verified test vectors: 56 tests across 9 suites covering RFC 9562 §5.9, §5.10, §6.6, Appendix A.1 through A.6, Appendix B.1 and B.2, RFC 8439 §2.3.2 ChaCha20, RFC 1321 MD5, and FIPS 180-4 SHA-1.
 
 ## Install
 
@@ -74,22 +74,20 @@ Requires [pixi](https://pixi.sh). To track `main` from git (requires `preview = 
 uuid = { git = "https://github.com/ehsanmok/uuid.git", branch = "main" }
 ```
 
-## Choosing a Version
+## Choosing a version
 
 | Version | API | Ordered | Deterministic | Best for |
-|---|---|---:|---:|---|
-| **v7** | `uuid7()`, `V7Generator`, `uuid7_batch[N]` | Yes (Unix ms) | No | **Database primary keys**, event logs, B-Tree locality |
-| **v4** | `uuid4()`, `V4Generator`, `uuid4_batch[N]` | No | No | Session tokens, opaque IDs, maximum unpredictability |
-| **v5** | `uuid5(ns, name)` | No | Yes (SHA-1) | **Deterministic IDs**, idempotency & content keys |
-| **v3** | `uuid3(ns, name)` | No | Yes (MD5) | Legacy MD5 name-based interoperability |
-| **v6** | `uuid6()`, `V6Generator`, `uuid6_from_v1` | Yes (Gregorian) | No | Sortable drop-in migration from v1 |
-| **v1** | `uuid1()`, `V1Generator`, `uuid1_from_v6` | No | No | Legacy RFC 4122 timestamp interoperability |
-| **v8** | `uuid8(a, b, c)`, `uuid8_from_bytes` | Optional | Optional | Custom 122-bit application/tenant layouts |
-| **Nil / Max** | `UUID.nil()`, `UUID.max()` | Bounds | Yes | Empty sentinels and lexicographic range bounds |
+|---|---|---|---|---|
+| v7 | `uuid7()`, `V7Generator`, `uuid7_batch[N]` | Yes (Unix ms) | No | Database primary keys, event logs, B-Tree locality |
+| v4 | `uuid4()`, `V4Generator`, `uuid4_batch[N]` | No | No | Session tokens, opaque IDs, unpredictable identifiers |
+| v5 | `uuid5(ns, name)` | No | Yes (SHA-1) | Deterministic IDs, idempotency and content keys |
+| v3 | `uuid3(ns, name)` | No | Yes (MD5) | Legacy MD5 name-based interoperability |
+| v6 | `uuid6()`, `V6Generator`, `uuid6_from_v1` | Yes (Gregorian) | No | Sortable drop-in migration from v1 |
+| v1 | `uuid1()`, `V1Generator`, `uuid1_from_v6` | No | No | Legacy RFC 4122 timestamp interoperability |
+| v8 | `uuid8(a, b, c)`, `uuid8_from_bytes` | Optional | Optional | Custom 122-bit application or tenant layouts |
+| Nil / Max | `UUID.nil()`, `UUID.max()` | Bounds | Yes | Empty sentinels and lexicographic range bounds |
 
-## Highlights & Recipes
-
-### Batches, unified `Generator`, and zero-alloc I/O
+## Batches, unified `Generator`, and zero-alloc I/O
 
 ```mojo
 from std.collections import Array, Dict, Set
@@ -125,34 +123,34 @@ def main() raises:
 
 ## Performance
 
-Measured on an Intel Xeon Platinum 8488C (Linux x86_64, Mojo 1.3.0, Python 3.10.12). Run `pixi run bench` and `python3 benchmark/bench_python.py` to reproduce on your hardware:
+Measured on an Intel Xeon Platinum 8488C (Linux x86_64, Mojo 1.3.0, Python 3.10.12). Run `pixi run bench` and `python3 benchmark/bench_python.py` to reproduce locally:
 
-| Operation | `uuid v0.2.3` | **`uuid v1.0.0`** | CPython 3.10 | Speedup |
+| Operation | `uuid v0.2.3` | `uuid v1.0.0` | CPython 3.10 | Speedup |
 |---|---:|---:|---:|---:|
-| `V4Generator.generate()` *(ChaCha20 CSPRNG)* | 1,696 ns (`uuid4`) | **4.53 ns** *(221 M/s)* | 1,335.4 ns | **374× vs v0.2.3 · 295× vs Py** |
-| `UUID.to_ascii_bytes()` *(zero-alloc 36B)* | 567 ns (`String`) | **1.65 ns** *(606 M/s)* | 1,359.6 ns | **343× vs v0.2.3 · 824× vs Py** |
-| `UUID.to_hex_bytes()` *(zero-alloc 32B)* | 418 ns (`to_hex`) | **1.88 ns** *(532 M/s)* | 277.5 ns | **222× vs v0.2.3 · 148× vs Py** |
-| `uuid4_batch[100]()` | 166,267 ns | **941.6 ns** *(9.4 ns/ea)* | ~133,540 ns | **176× vs v0.2.3 · 142× vs Py** |
-| `uuid7_batch[100]()` *(strictly monotonic)* | — | **846.3 ns** *(8.5 ns/ea)* | — | — |
-| `V7Generator.generate()` *(monotonic + CSPRNG)* | 94.4 ns | **29.1 ns** *(34.4 M/s)* | — | **3.2× vs v0.2.3** |
-| `V1Generator.generate()` | — | **29.6 ns** *(33.8 M/s)* | 5,307.7 ns | **179× vs Py** |
-| `uuid3` *(pure-Mojo MD5)* | — | **99.5 ns** *(10.0 M/s)* | 2,278.7 ns | **23× vs Py** |
-| `uuid5` *(pure-Mojo SHA-1)* | — | **92.7 ns** *(10.8 M/s)* | 2,176.2 ns | **23× vs Py** |
-| `UUID.parse_canonical()` | 17.2 ns | **4.38 ns** *(228 M/s)* | 823.8 ns | **3.9× vs v0.2.3 · 188× vs Py** |
-| `UUID.parse(compact_hex)` | — | **4.20 ns** *(238 M/s)* | 739.4 ns | **176× vs Py** |
-| `String(UUID)` / `to_hex()` / `to_urn()` | 567 / 418 ns | **50.6 / 44.1 / 43.7 ns** | 1,360 / 278 / 661 ns | **9.5–11.2× vs v0.2.3** |
-| `hash(UUID)` / `==` / `<` / `to_bytes_le()` | — | **1.95 / 0.52 / 0.73 / 0.32 ns** | 107 / 104 / 107 ns | **55–199× vs Py** |
+| `V4Generator.generate()` (ChaCha20 CSPRNG) | 1,696 ns (`uuid4`) | 4.53 ns (221 M/s) | 1,335.4 ns | 374x vs v0.2.3, 295x vs Py |
+| `UUID.to_ascii_bytes()` (zero-alloc 36B) | 567 ns (`String`) | 1.65 ns (606 M/s) | 1,359.6 ns | 343x vs v0.2.3, 824x vs Py |
+| `UUID.to_hex_bytes()` (zero-alloc 32B) | 418 ns (`to_hex`) | 1.88 ns (532 M/s) | 277.5 ns | 222x vs v0.2.3, 148x vs Py |
+| `uuid4_batch[100]()` | 166,267 ns | 941.6 ns (9.4 ns/ea) | ~133,540 ns | 176x vs v0.2.3, 142x vs Py |
+| `uuid7_batch[100]()` (strictly monotonic) | n/a | 846.3 ns (8.5 ns/ea) | n/a | n/a |
+| `V7Generator.generate()` (monotonic + CSPRNG) | 94.4 ns | 29.1 ns (34.4 M/s) | n/a | 3.2x vs v0.2.3 |
+| `V1Generator.generate()` | n/a | 29.6 ns (33.8 M/s) | 5,307.7 ns | 179x vs Py |
+| `uuid3` (pure-Mojo MD5) | n/a | 99.5 ns (10.0 M/s) | 2,278.7 ns | 23x vs Py |
+| `uuid5` (pure-Mojo SHA-1) | n/a | 92.7 ns (10.8 M/s) | 2,176.2 ns | 23x vs Py |
+| `UUID.parse_canonical()` | 17.2 ns | 4.38 ns (228 M/s) | 823.8 ns | 3.9x vs v0.2.3, 188x vs Py |
+| `UUID.parse(compact_hex)` | n/a | 4.20 ns (238 M/s) | 739.4 ns | 176x vs Py |
+| `String(UUID)` / `to_hex()` / `to_urn()` | 567 / 418 ns | 50.6 / 44.1 / 43.7 ns | 1,360 / 278 / 661 ns | 9.5x to 11.2x vs v0.2.3 |
+| `hash(UUID)` / `==` / `<` / `to_bytes_le()` | n/a | 1.95 / 0.52 / 0.73 / 0.32 ns | 107 / 104 / 107 ns | 55x to 199x vs Py |
 
 ## Documentation
 
-Full guides, Excalidraw architecture diagrams, and API reference are published at **[ehsanmok.github.io/uuid](https://ehsanmok.github.io/uuid/)**:
+Guides, Excalidraw architecture diagrams, and API reference live at [ehsanmok.github.io/uuid](https://ehsanmok.github.io/uuid/):
 
-- [Getting Started](https://ehsanmok.github.io/uuid/docs/getting-started/index.html) — install, v4/v7/v5 quickstart, batches, and `Dict`/`Set` usage
-- [Choosing a UUID Version](https://ehsanmok.github.io/uuid/docs/versions/index.html) — decision flowchart, B-Tree indexing, and monotonicity
-- [Parsing & Formatting](https://ehsanmok.github.io/uuid/docs/parsing-and-formatting/index.html) — all 4 string forms, `comptime`, zero-alloc buffers, `bytes_le` & `UInt128`
-- [Architecture & SIMD Internals](https://ehsanmok.github.io/uuid/docs/architecture/index.html) — 32-lane SIMD hex pipeline, ChaCha20 CSPRNG, pure-Mojo MD5/SHA-1
-- [Benchmarks](https://ehsanmok.github.io/uuid/docs/benchmarks/index.html) — full latency and throughput tables vs `v0.2.3` and CPython
-- [RFC 9562 Compliance](https://ehsanmok.github.io/uuid/docs/rfc9562/index.html) — section-by-section matrix and Appendix A/B test vectors
+- [Getting Started](https://ehsanmok.github.io/uuid/docs/getting-started/index.html): install, v4/v7/v5 quickstart, batches, and `Dict`/`Set` usage.
+- [Choosing a UUID Version](https://ehsanmok.github.io/uuid/docs/versions/index.html): decision flowchart, B-Tree indexing, and monotonicity.
+- [Parsing & Formatting](https://ehsanmok.github.io/uuid/docs/parsing-and-formatting/index.html): all four string forms, `comptime` parsing, zero-alloc buffers, `bytes_le`, and `UInt128`.
+- [Architecture & SIMD Internals](https://ehsanmok.github.io/uuid/docs/architecture/index.html): 32-lane SIMD hex pipeline, ChaCha20 CSPRNG, and pure-Mojo MD5 and SHA-1.
+- [Benchmarks](https://ehsanmok.github.io/uuid/docs/benchmarks/index.html): latency and throughput tables against `v0.2.3` and CPython.
+- [RFC 9562 Compliance](https://ehsanmok.github.io/uuid/docs/rfc9562/index.html): section-by-section checklist and Appendix A/B test vectors.
 
 ## Development
 

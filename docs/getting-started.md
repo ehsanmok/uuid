@@ -5,13 +5,11 @@ order: 1
 summary: Install uuid from mojo-forge and generate v4, v7, v5, and batch UUIDs, parse all 4 string formats, and use UUIDs as Dict and Set keys.
 ---
 
-# Getting Started
-
-This guide takes you from installation to generating, parsing, formatting, and storing RFC 9562 UUIDs in Mojo.
+# Getting started
 
 ## Installation
 
-Add `uuid` from the `mojo-forge` community channel using [Pixi](https://pixi.sh):
+Add `uuid` from the `mojo-forge` channel using [Pixi](https://pixi.sh):
 
 ```toml
 # pixi.toml
@@ -28,19 +26,19 @@ mojo = ">=1.3.0"
 uuid = ">=1.0.0"
 ```
 
-Or run directly from a local checkout:
+Or run from a local checkout:
 
 ```bash
 git clone https://github.com/ehsanmok/uuid.git
 cd uuid
 pixi run tests    # runs all 9 test suites (56 tests, including RFC 9562 vectors)
-pixi run example  # runs the end-to-end showcase
+pixi run example  # runs examples/example.mojo
 pixi run bench    # runs the throughput benchmark suite
 ```
 
 ## Quickstart: v4 (random) and v7 (time-ordered)
 
-Import everything directly from `uuid`:
+Import directly from `uuid`:
 
 ```mojo
 from uuid import UUID, uuid4, uuid7, uuid7_extract_ms
@@ -57,9 +55,9 @@ def main() raises:
     print("unix ms:", uuid7_extract_ms(row_id))
 ```
 
-## High-throughput generators & batches
+## High-throughput generators and batches
 
-Stateless `uuid4()` and `uuid7()` invoke the OS CSPRNG on every call (~260 ns). For hot loops, reuse a caller-owned generator or call a compile-time batch helper:
+Stateless `uuid4()` and `uuid7()` call the OS CSPRNG on every invocation (~260 ns). In tight loops, reuse a caller-owned generator or call a compile-time batch helper:
 
 ```mojo
 from uuid import V4Generator, V7Generator, uuid4_batch, uuid7_batch
@@ -81,11 +79,11 @@ def main() raises:
     var batch7 = uuid7_batch[100]()   # ~8.5 ns/UUID, strictly increasing
 ```
 
-> **Fork & thread safety**: Every generator is caller-owned with zero global mutable state. Copying a generator resets its internal CSPRNG seed flag so copies automatically re-seed from the OS CSPRNG and never replay random bytes.
+> Fork and thread safety: every generator is caller-owned and keeps no global mutable state. Copying a generator resets its internal CSPRNG seed flag, so each copy draws a fresh OS seed and never replays buffered random bytes.
 
-## Deterministic name-based UUIDs (v5 & v3)
+## Deterministic name-based UUIDs (v5 and v3)
 
-Generate identical UUIDs across machines and languages for the same `(namespace, name)` pair using built-in pure-Mojo SHA-1 (`uuid5`) or MD5 (`uuid3`):
+Generate identical UUIDs across machines and languages for the same `(namespace, name)` pair with pure-Mojo SHA-1 (`uuid5`) or MD5 (`uuid3`):
 
 ```mojo
 from uuid import NAMESPACE_DNS, NAMESPACE_URL, uuid3, uuid5
@@ -103,9 +101,9 @@ def main():
     print(page_id)
 ```
 
-## Parsing & formatting all four standard forms
+## Parsing and formatting all four standard forms
 
-`UUID.parse()` automatically handles canonical hyphenated, compact 32-char hex, `{braced}`, and case-insensitive `urn:uuid:` strings via the 32-lane SIMD decoder:
+`UUID.parse()` accepts canonical hyphenated, compact 32-char hex, `{braced}`, and case-insensitive `urn:uuid:` strings through the 32-lane SIMD decoder:
 
 ```mojo
 from uuid import UUID
@@ -156,6 +154,6 @@ def main() raises:
 
 ## Next steps
 
-- Not sure whether to use **v7**, **v4**, **v5**, or **v6**? Read [Choosing a UUID Version](versions.md).
-- Need binary `bytes_le` (Microsoft GUID), `UInt128`, or `comptime` UUID constants? See [Parsing & Formatting](parsing-and-formatting.md).
-- Want to see how `uuid` hits 4.5 ns generation and 1.65 ns formatting? Dive into [Architecture & SIMD Internals](architecture.md) and [Benchmarks](benchmarks.md).
+- Need to choose between v7, v4, v5, and v6? Read [Choosing a UUID Version](versions.md).
+- Need `bytes_le` (Microsoft GUID), `UInt128`, or `comptime` UUID constants? See [Parsing & Formatting](parsing-and-formatting.md).
+- Want the details behind the 4.53 ns generator and 1.65 ns formatter? Read [Architecture & SIMD Internals](architecture.md) and [Benchmarks](benchmarks.md).

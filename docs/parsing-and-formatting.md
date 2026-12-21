@@ -5,20 +5,20 @@ order: 3
 summary: Parse all four UUID string forms, validate without raising, evaluate UUIDs at compile time, format into zero-allocation buffers, and convert to/from bytes, bytes_le, UInt128, and fields.
 ---
 
-# Parsing & Formatting
+# Parsing and formatting
 
-`uuid` provides fast, branchless 32-lane SIMD parsing and formatting across every standard textual and binary UUID representation.
+`uuid` uses a branchless 32-lane SIMD codec to parse and format every standard textual and binary UUID representation.
 
 ## Supported string formats
 
-`UUID.parse(s)` and `UUID.parse_bytes(span)` accept all four standard representations (case-insensitive for both hex digits and the `urn:uuid:` prefix):
+`UUID.parse(s)` and `UUID.parse_bytes(span)` accept all four standard forms, case-insensitively for both hex digits and the `urn:uuid:` prefix:
 
 | Format | Length | Example | Measured latency |
 |---|---:|---|---:|
-| Canonical hyphenated | 36 | `550e8400-e29b-41d4-a716-446655440000` | **5.34 ns** (`parse_canonical`: **4.38 ns**) |
-| Compact hex (no dashes) | 32 | `550e8400e29b41d4a716446655440000` | **4.20 ns** |
-| Microsoft braced | 38 | `{550e8400-e29b-41d4-a716-446655440000}` | **5.49 ns** |
-| RFC 9562 URN | 45 | `urn:uuid:550e8400-e29b-41d4-a716-446655440000` | **5.63 ns** |
+| Canonical hyphenated | 36 | `550e8400-e29b-41d4-a716-446655440000` | 5.34 ns (`parse_canonical`: 4.38 ns) |
+| Compact hex (no dashes) | 32 | `550e8400e29b41d4a716446655440000` | 4.20 ns |
+| Microsoft braced | 38 | `{550e8400-e29b-41d4-a716-446655440000}` | 5.49 ns |
+| RFC 9562 URN | 45 | `urn:uuid:550e8400-e29b-41d4-a716-446655440000` | 5.63 ns |
 
 ```mojo
 from uuid import UUID
@@ -39,7 +39,7 @@ def main() raises:
 
 ## Compile-time UUID literals (`parse_comptime`)
 
-Parse known UUID string literals (such as service namespaces or protocol constants) entirely at compile time with zero runtime overhead:
+Parse known UUID string literals (service namespaces, protocol constants) at compile time with zero runtime cost:
 
 ```mojo
 from uuid import UUID
@@ -49,11 +49,11 @@ comptime MY_SERVICE_NS = UUID.parse_comptime[
 ]()
 ```
 
-Invalid literals fail at compile time rather than at runtime.
+Invalid literals fail during compilation.
 
 ## Formatting: `String` and zero-allocation buffers
 
-Every string formatter allocates once via `String(unsafe_uninit_length=N)` and writes directly into the string buffer using SIMD vector stores:
+Each string formatter allocates once with `String(unsafe_uninit_length=N)` and writes straight into the buffer with SIMD vector stores:
 
 ```mojo
 from std.collections import Array
@@ -62,7 +62,7 @@ from uuid import UUID
 def main() raises:
     var u = UUID.parse("550e8400-e29b-41d4-a716-446655440000")
 
-    # Heap-allocated String helpers (~44–51 ns)
+    # Heap-allocated String helpers (~44-51 ns)
     var canonical = String(u)       # "550e8400-e29b-41d4-a716-446655440000"
     var upper = u.to_upper()        # "550E8400-E29B-41D4-A716-446655440000"
     var hex = u.to_hex()            # "550e8400e29b41d4a716446655440000"
@@ -70,7 +70,7 @@ def main() raises:
     var braced = u.to_braced()      # "{550e8400-e29b-41d4-a716-446655440000}"
     var urn = u.to_urn()            # "urn:uuid:550e8400-e29b-41d4-a716-446655440000"
 
-    # Zero-allocation stack buffers (1.65–1.88 ns!)
+    # Zero-allocation stack buffers (1.65-1.88 ns)
     var ascii_36 = u.to_ascii_bytes()        # Array[UInt8, 36]
     var ascii_36_u = u.to_ascii_bytes_upper()
     var hex_32 = u.to_hex_bytes()            # Array[UInt8, 32]
@@ -82,11 +82,11 @@ def main() raises:
     u.format_into(span)
 ```
 
-> **Performance tip**: In structured loggers, HTTP headers, or JSON serializers, prefer `u.format_into(buf)` or `u.to_ascii_bytes()` over `String(u)`. Avoiding `malloc`/`free` cuts formatting latency from **50.6 ns → 1.65 ns** (**30× faster**).
+> In structured loggers, HTTP headers, or JSON serializers, use `u.format_into(buf)` or `u.to_ascii_bytes()` instead of `String(u)`. Skipping `malloc` and `free` drops formatting time from 50.6 ns to 1.65 ns (30x faster).
 
 ## Binary, Microsoft GUID (`bytes_le`), `UInt128`, and RFC fields
 
-`UUID` converts cleanly to and from every binary representation:
+`UUID` converts to and from every binary layout:
 
 ```mojo
 from uuid import UUID
