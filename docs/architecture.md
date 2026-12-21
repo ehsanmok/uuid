@@ -79,4 +79,4 @@ For high-throughput generation (`V4Generator`, `V7Generator`, `V6Generator`, `V1
 `uuid/_hash.mojo` implements RFC 1321 MD5 and FIPS 180-4 SHA-1 in pure Mojo with zero heap allocations:
 
 - **Single-block fast path**: when `len(name) <= 39`, `namespace (16 B) + name (<= 39 B) + 0x80 (1 B) + bit_len (8 B)` fits in a single 64-byte compression block — no streaming loop or heap buffer needed.
-- **SIMD word loading & unrolled rounds**: SHA-1 loads all 16 big-endian message words in a single `byte_swap(bitcast[DType.uint32, 16](...))` vector load and unrolls all 80 rounds at compile time via `comptime for`, achieving **92.7 ns** for `uuid5` and **99.5 ns** for `uuid3` — nearly **2× faster** than external-dependency alternatives.
+- **SIMD word loading & unrolled rounds**: SHA-1 loads all 16 big-endian message words in a single `byte_swap(bitcast[DType.uint32, 16](...))` vector load and unrolls all 80 rounds at compile time via `comptime for`, achieving **92.7 ns** for `uuid5` and **99.5 ns** for `uuid3` (**23× faster** than CPython's `uuid` module).

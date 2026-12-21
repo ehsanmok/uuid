@@ -2,7 +2,7 @@
 title: Benchmarks
 section: Reference
 order: 5
-summary: Measured v1.0.0 throughput and latency benchmarks on Intel Xeon 8488C compared against uuid v0.2.3, CPython stdlib uuid, and other Mojo UUID libraries.
+summary: Measured v1.0.0 throughput and latency benchmarks on Intel Xeon 8488C compared against uuid v0.2.3 and CPython stdlib uuid.
 ---
 
 # Benchmarks
@@ -59,20 +59,5 @@ python3 benchmark/bench_python.py
 | | `UUID.__eq__` | **0.52 ns** | **1.9 G/s** | 103.7 ns | **199×** |
 | | `UUID.__lt__` | **0.73 ns** | **1.4 G/s** | 107.4 ns | **147×** |
 | | `hash(UUID)` | **1.95 ns** | **513 M/s** | 107.4 ns | **55×** |
-
-## Comparison with other Mojo UUID libraries
-
-| Operation | **`ehsanmok/uuid v1.0.0`** | `amarbaro/mojo-uuid` *(published README)* | Advantage |
-|---|---:|---:|---|
-| Runtime dependencies | **0 (pure Mojo)** | Requires `mojo-hashlib` | Zero deps |
-| OS support | **Linux + macOS** | Linux only | Cross-platform |
-| RFC 9562 versions | **v1, v3, v4, v5, v6, v7, v8, Nil, Max** | v3–v8 (no v1) | Full RFC 9562 |
-| v4 generator | **4.53 ns** *(ChaCha20 CSPRNG)* | 35 ns | **7.7× faster** |
-| v7 generator | **29.1 ns** | 46 ns | **1.6× faster** |
-| v3 (MD5) | **99.5 ns** | 183 ns | **1.8× faster** |
-| v5 (SHA-1) | **92.7 ns** | 171 ns | **1.8× faster** |
-| Parse canonical (36B) | **4.38 ns** | 9.3 ns | **2.1× faster** |
-| Parse compact hex (32B) | **4.20 ns** | 6.3 ns | **1.5× faster** |
-| Zero-alloc 36B format | **1.65 ns** | — | Zero heap allocs |
 
 > **Why `String(UUID)` is ~50 ns while `to_ascii_bytes()` is 1.65 ns**: a 36-byte `String` exceeds Mojo's 23-byte inline SSO threshold, so `String(UUID)` pays glibc `malloc`/`free` (~45 ns) on top of the 1.65 ns SIMD encoder. Use `to_ascii_bytes()`, `to_hex_bytes()`, or `format_into(buf)` whenever you already have a destination buffer.

@@ -19,7 +19,7 @@ On an Intel Xeon 8488C running Mojo 1.3, `uuid v1.0.0` generates cryptographical
 | Pick the right RFC 9562 version (v7 vs v4 vs v5 vs v6/v1/v8) | [Choosing a UUID Version](versions.md) |
 | Parse canonical, hex, braced, URN, or `comptime` strings & zero-alloc format | [Parsing & Formatting](parsing-and-formatting.md) |
 | Understand the 32-lane SIMD hex codec, ChaCha20 CSPRNG, and pure-Mojo hashers | [Architecture & SIMD Internals](architecture.md) |
-| Inspect measured latencies vs `v0.2.3`, CPython, and other Mojo libraries | [Benchmarks](benchmarks.md) |
+| Inspect measured latencies vs `v0.2.3` and CPython | [Benchmarks](benchmarks.md) |
 | Verify RFC 9562 section-by-section coverage and Appendix A/B test vectors | [RFC 9562 Compliance](rfc9562.md) |
 | Browse every module, struct, and function signature | [API Reference](uuid/index.html) |
 
