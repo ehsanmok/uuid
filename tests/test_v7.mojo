@@ -1,157 +1,89 @@
-"""Tests for UUID v7 (time-ordered) generation."""
+"""Tests for UUID v7 (Unix-ms time-ordered): stateless, batch, and overflow-safe V7Generator."""
 
-from std.testing import assert_equal, assert_true, assert_false, TestSuite
-from uuid.core import UUID
-from uuid.v7 import uuid7, uuid7_extract_ms, V7Generator
+from std.collections import Set
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from uuid import (
+    UUID,
+    V7Generator,
+    Variant,
+    Version,
+    uuid7,
+    uuid7_batch,
+    uuid7_extract_ms,
+    uuid7_from_timestamp,
+)
 
-# =============================================================================
-# Version and variant bits
-# =============================================================================
 
-
-def test_uuid7_version() raises:
-    """Always produces a UUID with version == 7."""
-    for _ in range(10):
+def test_uuid7_version_variant_and_timestamp() raises:
+    for _ in range(32):
         var u = uuid7()
-        assert_equal(u.version(), 7, "version must be 7")
+        assert_equal(u.version(), Version.V7)
+        assert_equal(u.variant(), Variant.RFC9562)
+        assert_false(u.is_nil())
+        var ms = uuid7_extract_ms(u)
+        assert_true(ms > 1577836800000, "timestamp must be after year 2020")
+        assert_true(UUID.parse(String(u)) == u)
 
 
-def test_uuid7_variant() raises:
-    """Always produces a UUID with RFC 9562 variant (2 = 0b10)."""
-    for _ in range(10):
-        var u = uuid7()
-        assert_equal(u.variant(), 2, "variant must be 2 (RFC 9562)")
+def test_uuid7_from_timestamp_roundtrip() raises:
+    var ms: UInt64 = 1645557742000  # 0x017F22E279B0
+    var u = uuid7_from_timestamp(ms, 0x0CC3, 0x18C4DC0C0C07398F)
+    assert_equal(uuid7_extract_ms(u), ms)
+    assert_equal(String(u), "017f22e2-79b0-7cc3-98c4-dc0c0c07398f")
 
 
-def test_uuid7_byte6_high_nibble() raises:
-    """Sets the high nibble of byte 6 to 0x7."""
-    for _ in range(10):
-        var u = uuid7()
-        assert_equal(Int(u.bytes[6] >> 4), 7, "byte6 high nibble == 7")
+def test_v7_generator_strict_monotonicity_across_rollover() raises:
+    """Verify > 4,096 UUIDs in the exact same millisecond remain strictly increasing.
 
-
-def test_uuid7_byte8_high_bits() raises:
-    """Sets the high 2 bits of byte 8 to 0b10."""
-    for _ in range(10):
-        var u = uuid7()
-        assert_equal(Int(u.bytes[8] >> 6), 2, "byte8 high 2 bits == 0b10")
-
-
-# =============================================================================
-# Timestamp extraction
-# =============================================================================
-
-
-def test_uuid7_extract_ms_nonzero() raises:
-    """Returns a positive (non-zero) timestamp."""
-    var u = uuid7()
-    var ms = uuid7_extract_ms(u)
-    assert_true(ms > 0, "timestamp must be > 0")
-
-
-def test_uuid7_extract_ms_reasonable() raises:
-    """Returns a timestamp > year-2020 epoch in ms."""
-    # 2020-01-01T00:00:00Z in Unix ms = 1577836800000
-    var u = uuid7()
-    var ms = uuid7_extract_ms(u)
-    assert_true(ms > 1577836800000, "timestamp must be after year 2020")
-
-
-def test_uuid7_extract_ms_consistent() raises:
-    """Round-trips: bytes 0-5 encode the stored timestamp."""
-    var u = uuid7()
-    var ms = uuid7_extract_ms(u)
-    # Re-extract manually from raw bytes and compare.
-    var ms2: UInt64 = 0
-    ms2 = ms2 | (UInt64(u.bytes[0]) << 40)
-    ms2 = ms2 | (UInt64(u.bytes[1]) << 32)
-    ms2 = ms2 | (UInt64(u.bytes[2]) << 24)
-    ms2 = ms2 | (UInt64(u.bytes[3]) << 16)
-    ms2 = ms2 | (UInt64(u.bytes[4]) << 8)
-    ms2 = ms2 | UInt64(u.bytes[5])
-    assert_equal(ms, ms2, "extracted ms must match manual reconstruction")
-
-
-# =============================================================================
-# Ordering property
-# =============================================================================
-
-
-def test_uuid7_monotonic_string_order() raises:
-    """V7Generator produces strictly increasing UUID strings.
-
-    Because v7 encodes the millisecond timestamp in the most significant
-    bytes and V7Generator increments rand_a within the same millisecond,
-    lexicographic string order equals time order for all generated UUIDs.
+    Tests RFC 9562 §6.2 Method 1 counter rollover (advancing ms += 1 when rand_a
+    exceeds 0x0FFF) and clock-rollback clamping.
     """
     var gen = V7Generator()
-    var prev = String(gen.generate())
-    for _ in range(20):
-        var curr = String(gen.generate())
-        # The string representation sorts correctly because the timestamp
-        # occupies the first 12 hex characters (48 bits).
+    var fixed_ms: UInt64 = 1700000000000
+    var prev = gen.generate_at(fixed_ms)
+    var seen = Set[UUID]()
+    seen.add(prev)
+
+    # 5,000 calls at the exact same ms guarantees at least one 12-bit rollover.
+    for _ in range(5_000):
+        var curr = gen.generate_at(fixed_ms)
         assert_true(
-            curr >= prev,
-            "V7Generator strings must be non-decreasing: "
-            + prev
-            + " > "
-            + curr,
+            prev < curr,
+            "V7Generator must stay strictly increasing across rollover",
         )
+        assert_true(String(prev) < String(curr))
+        seen.add(curr)
+        prev = curr
+
+    assert_equal(len(seen), 5_001)
+    # Timestamp must have advanced by at least 1 ms due to counter saturation.
+    assert_true(uuid7_extract_ms(prev) > fixed_ms)
+
+    # Clock rollback (going backwards by 10 seconds) must still stay strictly increasing.
+    var after_rollback = gen.generate_at(fixed_ms - 10_000)
+    assert_true(prev < after_rollback)
+    assert_true(uuid7_extract_ms(after_rollback) >= uuid7_extract_ms(prev))
+
+
+def test_v7_generator_live_wall_clock() raises:
+    var gen = V7Generator()
+    var prev = gen.generate()
+    for _ in range(500):
+        var curr = gen.generate()
+        assert_true(prev < curr)
+        assert_true(uuid7_extract_ms(curr) >= uuid7_extract_ms(prev))
         prev = curr
 
 
-def test_uuid7_monotonic_timestamp() raises:
-    """V7Generator produces non-decreasing embedded timestamps."""
-    var gen = V7Generator()
-    var prev_ms = uuid7_extract_ms(gen.generate())
-    for _ in range(20):
-        var curr_ms = uuid7_extract_ms(gen.generate())
-        assert_true(
-            curr_ms >= prev_ms,
-            "V7Generator timestamps must be non-decreasing",
-        )
-        prev_ms = curr_ms
-
-
-# =============================================================================
-# Format compliance
-# =============================================================================
-
-
-def test_uuid7_string_length() raises:
-    """String(uuid7()) produces a 36-character string."""
-    var u = uuid7()
-    assert_equal(String(u).byte_length(), 36, "UUID string must be 36 chars")
-
-
-def test_uuid7_version_char_in_string() raises:
-    """String(uuid7()) has '7' at position 14 (the version digit)."""
-    var u = uuid7()
-    var s = String(u)
-    assert_equal(s.as_bytes()[14], UInt8(ord("7")), "version digit at pos 14")
-
-
-def test_uuid7_parse_roundtrip() raises:
-    """UUID.parse(String(uuid7())) produces an equal UUID."""
-    var u = uuid7()
-    var s = String(u)
-    var parsed = UUID.parse(s)
-    assert_true(u == parsed, "parse(str(u)) must equal original")
-
-
-def test_uuid7_not_nil() raises:
-    """Never produces the nil UUID."""
-    for _ in range(10):
-        assert_false(uuid7().is_nil(), "uuid7() must not be nil")
-
-
-# =============================================================================
-# Entry point
-# =============================================================================
+def test_uuid7_batch_strictly_monotonic() raises:
+    var batch = uuid7_batch[256]()
+    for i in range(256):
+        assert_equal(batch[i].version(), Version.V7)
+        assert_equal(batch[i].variant(), Variant.RFC9562)
+        if i > 0:
+            assert_true(batch[i - 1] < batch[i])
+            assert_true(String(batch[i - 1]) < String(batch[i]))
 
 
 def main() raises:
-    print("=" * 60)
-    print("uuid :: test_v7")
-    print("=" * 60)
     TestSuite.discover_tests[__functions_in_module()]().run()

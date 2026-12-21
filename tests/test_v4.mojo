@@ -1,143 +1,118 @@
-"""Tests for UUID v4 (random) generation."""
+"""Tests for UUID v4 (random) generation: stateless, single-syscall batch, and V4Generator."""
 
-from std.testing import assert_equal, assert_true, assert_false, TestSuite
-from uuid.core import UUID
-from uuid.v4 import uuid4, uuid4_batch
-
-# =============================================================================
-# Version and variant bits
-# =============================================================================
+from std.collections import Set
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from uuid import UUID, V4Generator, Variant, Version, uuid4, uuid4_batch
+from uuid._platform import chacha20_block_rfc8439
 
 
-def test_uuid4_version() raises:
-    """Always produces a UUID with version == 4."""
-    for _ in range(10):
+def test_chacha20_rfc8439_section_2_3_2_vector() raises:
+    """Verify our ChaCha20 primitive against RFC 8439 §2.3.2 test vector."""
+    var key = SIMD[DType.uint32, 8](
+        0x03020100,
+        0x07060504,
+        0x0B0A0908,
+        0x0F0E0D0C,
+        0x13121110,
+        0x17161514,
+        0x1B1A1918,
+        0x1F1E1D1C,
+    )
+    var out = chacha20_block_rfc8439(key, 1, 0x09000000, 0x4A000000, 0x00000000)
+    assert_equal(out[0], UInt32(0xE4E7F110))
+    assert_equal(out[1], UInt32(0x15593BD1))
+    assert_equal(out[2], UInt32(0x1FDD0F50))
+    assert_equal(out[3], UInt32(0xC47120A3))
+    assert_equal(out[4], UInt32(0xC7F4D1C7))
+    assert_equal(out[5], UInt32(0x0368C033))
+    assert_equal(out[6], UInt32(0x9AAA2204))
+    assert_equal(out[7], UInt32(0x4E6CD4C3))
+    assert_equal(out[8], UInt32(0x466482D2))
+    assert_equal(out[9], UInt32(0x09AA9F07))
+    assert_equal(out[10], UInt32(0x05D7C214))
+    assert_equal(out[11], UInt32(0xA2028BD9))
+    assert_equal(out[12], UInt32(0xD19C12B5))
+    assert_equal(out[13], UInt32(0xB94E16DE))
+    assert_equal(out[14], UInt32(0xE883D0CB))
+    assert_equal(out[15], UInt32(0x4E3C50A2))
+
+
+def test_uuid4_version_and_variant() raises:
+    for _ in range(64):
         var u = uuid4()
-        assert_equal(u.version(), 4, "version must be 4")
+        assert_equal(u.version(), Version.V4)
+        assert_equal(u.variant(), Variant.RFC9562)
+        assert_true(u.is_rfc9562())
+        assert_false(u.is_nil())
+        assert_false(u.is_max())
 
 
-def test_uuid4_variant() raises:
-    """Always produces a UUID with RFC 9562 variant (2 = 0b10)."""
-    for _ in range(10):
-        var u = uuid4()
-        assert_equal(u.variant(), 2, "variant must be 2 (RFC 9562)")
-
-
-def test_uuid4_byte6_high_nibble() raises:
-    """Sets the high nibble of byte 6 to 0x4."""
-    for _ in range(10):
-        var u = uuid4()
-        assert_equal(Int(u.bytes[6] >> 4), 4, "byte6 high nibble == 4")
-
-
-def test_uuid4_byte8_high_bits() raises:
-    """Sets the high 2 bits of byte 8 to 0b10."""
-    for _ in range(10):
-        var u = uuid4()
-        assert_equal(Int(u.bytes[8] >> 6), 2, "byte8 high 2 bits == 0b10")
-
-
-# =============================================================================
-# Format compliance
-# =============================================================================
-
-
-def test_uuid4_string_length() raises:
-    """String(uuid4()) produces a 36-character string."""
-    var u = uuid4()
-    assert_equal(String(u).byte_length(), 36, "UUID string must be 36 chars")
-
-
-def test_uuid4_string_dash_positions() raises:
-    """String(uuid4()) has dashes at positions 8, 13, 18, 23."""
+def test_uuid4_format_and_roundtrip() raises:
     var u = uuid4()
     var s = String(u)
+    assert_equal(s.byte_length(), 36)
     var b = s.as_bytes()
-    assert_equal(Int(b[8]), 45, "dash at pos 8")
-    assert_equal(Int(b[13]), 45, "dash at pos 13")
-    assert_equal(Int(b[18]), 45, "dash at pos 18")
-    assert_equal(Int(b[23]), 45, "dash at pos 23")
+    assert_equal(Int(b[8]), 45)
+    assert_equal(Int(b[13]), 45)
+    assert_equal(Int(b[14]), ord("4"))
+    assert_equal(Int(b[18]), 45)
+    var vc = b[19]
+    assert_true(vc == 56 or vc == 57 or vc == 97 or vc == 98)
+    assert_equal(Int(b[23]), 45)
+    assert_true(UUID.parse(s) == u)
 
 
-def test_uuid4_version_char_in_string() raises:
-    """String(uuid4()) has '4' at position 14 (the version digit)."""
-    var u = uuid4()
-    var s = String(u)
-    assert_equal(s.as_bytes()[14], UInt8(ord("4")), "version digit at pos 14")
+def test_uuid4_uniqueness_and_entropy() raises:
+    var seen = Set[UUID]()
+    var or_acc = SIMD[DType.uint8, 16](0)
+    var and_acc = SIMD[DType.uint8, 16](0xFF)
+    for _ in range(2_000):
+        var u = uuid4()
+        seen.add(u)
+        or_acc |= u.bytes
+        and_acc &= u.bytes
+    assert_equal(len(seen), 2_000)
+    # Every random byte position (except fixed version/variant bits) should see both 0 and 1.
+    assert_equal(Int(or_acc[0]), 0xFF)
+    assert_equal(Int(and_acc[0]), 0x00)
+    assert_equal(Int(or_acc[15]), 0xFF)
+    assert_equal(Int(and_acc[15]), 0x00)
 
 
-def test_uuid4_variant_char_in_string() raises:
-    """String(uuid4()) has '8', '9', 'a', or 'b' at position 19."""
-    var u = uuid4()
-    var s = String(u)
-    var c = s.as_bytes()[19]
-    # RFC 9562 variant: high 2 bits = 10 -> first hex char is 8,9,a,b
-    var valid = (
-        (c == 56) or (c == 57) or (c == 97) or (c == 98)
-    )  # '8','9','a','b'
-    assert_true(valid, "variant char at pos 19 must be 8, 9, a, or b")
+def test_uuid4_batch() raises:
+    var b1 = uuid4_batch[1]()
+    assert_equal(b1[0].version(), Version.V4)
+
+    var b100 = uuid4_batch[100]()
+    var seen = Set[UUID]()
+    for i in range(100):
+        assert_equal(b100[i].version(), Version.V4)
+        assert_equal(b100[i].variant(), Variant.RFC9562)
+        seen.add(b100[i])
+    assert_equal(len(seen), 100)
 
 
-def test_uuid4_parse_roundtrip() raises:
-    """UUID.parse(String(uuid4())) produces an equal UUID."""
-    var u = uuid4()
-    var s = String(u)
-    var parsed = UUID.parse(s)
-    assert_true(u == parsed, "parse(str(u)) must equal original")
+def test_v4_generator_high_volume_and_copy_isolation() raises:
+    var gen = V4Generator()
+    var seen = Set[UUID]()
+    # 1,000 draws spans 4 full 4 KiB EntropyPool refills.
+    for _ in range(1_000):
+        var u = gen.generate()
+        assert_equal(u.version(), Version.V4)
+        assert_equal(u.variant(), Variant.RFC9562)
+        seen.add(u)
+    assert_equal(len(seen), 1_000)
 
+    # Copying a V4Generator must never replay buffered random bytes.
+    var copy_gen = gen.copy()
+    assert_true(gen.generate() != copy_gen.generate())
 
-# =============================================================================
-# Uniqueness
-# =============================================================================
-
-
-def test_uuid4_uniqueness_small() raises:
-    """Ten successive uuid4() calls all produce distinct values."""
-    var seen = List[String]()
-    for _ in range(10):
-        var s = String(uuid4())
-        for j in range(len(seen)):
-            assert_false(s == seen[j], "uuid4() collision detected")
-        seen.append(s)
-
-
-def test_uuid4_not_nil() raises:
-    """Never produces the nil UUID."""
-    for _ in range(10):
-        assert_false(uuid4().is_nil(), "uuid4() must not be nil")
-
-
-# =============================================================================
-# Batch generation
-# =============================================================================
-
-
-def test_uuid4_batch_distinct() raises:
-    """Returns N distinct UUIDs."""
-    var batch = uuid4_batch[5]()
-    # Verify all 5 are distinct by comparing each pair.
-    for i in range(5):
-        for j in range(i + 1, 5):
-            assert_false(
-                batch[i] == batch[j],
-                "batch[" + String(i) + "] and batch[" + String(j) + "] collide",
-            )
-
-
-def test_uuid4_batch_version() raises:
-    """All UUIDs in uuid4_batch have version == 4."""
-    var batch = uuid4_batch[8]()
-    for i in range(8):
-        assert_equal(batch[i].version(), 4, "batch[" + String(i) + "] version")
-
-
-# =============================================================================
-# Entry point
-# =============================================================================
+    var batch = gen.generate_batch[64]()
+    for i in range(64):
+        assert_equal(batch[i].version(), Version.V4)
+        seen.add(batch[i])
+    assert_equal(len(seen), 1_064)
 
 
 def main() raises:
-    print("=" * 60)
-    print("uuid :: test_v4")
-    print("=" * 60)
     TestSuite.discover_tests[__functions_in_module()]().run()
