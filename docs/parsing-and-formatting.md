@@ -49,7 +49,7 @@ comptime MY_SERVICE_NS = UUID.parse_comptime[
 ]()
 ```
 
-Invalid literals fail during compilation.
+An invalid literal fails the build only when assertions are enabled for compile-time evaluation (`mojo build -D ASSERT=all`). A default build accepts it and yields the Nil UUID, so check literals with a test.
 
 ## Formatting: `String` and zero-allocation buffers
 
