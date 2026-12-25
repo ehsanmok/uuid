@@ -37,7 +37,7 @@ text length: 36
 made after 2020: True
 ```
 
-Run it with `mojo -I . first.mojo` from a clone of the repository, or plain `mojo first.mojo` in a project that depends on `uuid`.
+To run it from a clone of the repository, save it as `first.mojo` and run `pixi run mojo -I . first.mojo`.
 
 ## Why it works
 

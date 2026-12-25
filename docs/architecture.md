@@ -68,7 +68,7 @@ Stateless `uuid4()` reads 16 bytes directly from the OS kernel CSPRNG (`getrando
 
 For `V4Generator`, `V7Generator`, `V6Generator`, `V1Generator`, `Generator`, and batches with `N > 4`, `EntropyPool` runs a caller-owned RFC 8439 20-round ChaCha20 CSPRNG with DJB fast-key-erasure:
 
-- Seeding reads 48 bytes (256-bit key and 128-bit nonce) lazily from the OS CSPRNG on first draw.
+- Seeding reads 48 bytes (a 256-bit key, then 16 nonce bytes of which ChaCha20 uses 96 bits) lazily from the OS CSPRNG on first draw.
 - Each refill runs 8 independent ChaCha20 blocks in parallel (`SIMD[DType.uint32, 8]`, 20 rounds) to produce 512 keystream bytes in one pass.
 - For forward secrecy (fast key erasure), the first 32 output bytes immediately overwrite the 256-bit key and advance the nonce, leaving 480 bytes (30 UUIDs) per refill. Even a memory dump cannot reconstruct past UUIDs.
 - There is no global mutable state. Copying any generator resets `_seeded = False`, so copies independently seed from the OS CSPRNG and never replay buffered entropy.

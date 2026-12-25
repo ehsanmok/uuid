@@ -43,7 +43,7 @@ def main() raises:
 
 `uuid` creates, parses, formats and compares UUIDs in Mojo. It supports v1, v3, v4, v5, v6, v7, v8, Nil and Max, with 32-lane SIMD hex codecs, pure-Mojo MD5 and SHA-1, and an OS-seeded ChaCha20 CSPRNG.
 
-It implements RFC 9562 with direct POSIX `libc` calls (`getrandom(2)` on Linux with `/dev/urandom` fallback, `arc4random_buf` on macOS, and `clock_gettime(CLOCK_REALTIME)`). It has no external runtime dependencies and runs CI on both Linux and macOS.
+It implements RFC 9562 in pure Mojo with direct POSIX `libc` calls (`getrandom(2)` on Linux with `/dev/urandom` fallback, `arc4random_buf` on macOS, and `clock_gettime(CLOCK_REALTIME)`). It has no external runtime dependencies and runs CI on both Linux and macOS.
 
 <p align="center">
   <picture>
