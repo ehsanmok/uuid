@@ -154,6 +154,7 @@ def main() raises:
 
 ## Next steps
 
+- For a step-by-step path with runnable programs, start the [Tutorial](tutorial/01-first-uuid.md).
 - Need to choose between v7, v4, v5, and v6? Read [Choosing a UUID Version](versions.md).
 - Need `bytes_le` (Microsoft GUID), `UInt128`, or `comptime` UUID constants? See [Parsing & Formatting](parsing-and-formatting.md).
 - Want the details behind the 4.53 ns generator and 1.65 ns formatter? Read [Architecture & SIMD Internals](architecture.md) and [Benchmarks](benchmarks.md).

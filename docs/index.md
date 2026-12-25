@@ -16,6 +16,7 @@ On an Intel Xeon 8488C running Mojo 1.3, `uuid v1.0.0` generates cryptographical
 | If you want to... | Start here |
 |---|---|
 | Install `uuid` and generate, parse, format, and hash UUIDs | [Getting Started](getting-started.md) |
+| Learn the library step by step, from first ID to `Dict` keys | [Tutorial](tutorial/01-first-uuid.md) |
 | Pick the right RFC 9562 version (v7, v4, v5, v6, v1, or v8) | [Choosing a UUID Version](versions.md) |
 | Parse canonical, hex, braced, URN, or `comptime` strings and format without allocations | [Parsing & Formatting](parsing-and-formatting.md) |
 | Read how the 32-lane SIMD hex codec, ChaCha20 CSPRNG, and pure-Mojo hashers work | [Architecture & SIMD Internals](architecture.md) |
