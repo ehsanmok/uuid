@@ -42,7 +42,7 @@ docs-build = "mojodoc build ./uuid --out-dir target/doc --base-url /uuid/"
 
 [tasks]
 # Tests
-tests = "mojo -I . tests/test_core.mojo && mojo -I . tests/test_simd_hex.mojo && mojo -I . tests/test_v1_v6.mojo && mojo -I . tests/test_v3_v5.mojo && mojo -I . tests/test_v4.mojo && mojo -I . tests/test_v7.mojo && mojo -I . tests/test_v8.mojo && mojo -I . tests/test_generator.mojo && mojo -I . tests/test_rfc9562.mojo"
+tests = "mojo -I . tests/test_core.mojo && mojo -I . tests/test_simd_hex.mojo && mojo -I . tests/test_v1_v6.mojo && mojo -I . tests/test_v3_v5.mojo && mojo -I . tests/test_v4.mojo && mojo -I . tests/test_v7.mojo && mojo -I . tests/test_v8.mojo && mojo -I . tests/test_generator.mojo && mojo -I . tests/test_rfc9562.mojo && bash tests/compile_fail/check.sh"
 test-core = "mojo -I . tests/test_core.mojo"
 test-simd-hex = "mojo -I . tests/test_simd_hex.mojo"
 test-v1-v6 = "mojo -I . tests/test_v1_v6.mojo"
@@ -52,6 +52,7 @@ test-v7 = "mojo -I . tests/test_v7.mojo"
 test-v8 = "mojo -I . tests/test_v8.mojo"
 test-generator = "mojo -I . tests/test_generator.mojo"
 test-rfc9562 = "mojo -I . tests/test_rfc9562.mojo"
+test-compile-fail = "bash tests/compile_fail/check.sh"
 
 # Examples
 example = "mojo -I . examples/example.mojo"

@@ -629,9 +629,8 @@ struct UUID(
 
 def _comptime_parse_literal[s: StringLiteral]() -> SIMD[DType.uint8, 16]:
     """Compile-time UUID literal parser."""
-    var b = StringSpan(s).as_bytes()
-    var res = _parse_span_fast(b)
-    debug_assert(res[1], "invalid compile-time UUID literal")
+    comptime res = _parse_span_fast(StringSpan(s).as_bytes())
+    comptime assert res[1], "invalid compile-time UUID literal"
     return res[0]
 
 
