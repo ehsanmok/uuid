@@ -109,6 +109,17 @@ def test_parse_comptime() raises:
     assert_equal(String(COMPTIME_KNOWN), KNOWN_STR)
 
 
+def test_parse_comptime_all_formats() raises:
+    comptime from_hex = UUID.parse_comptime[KNOWN_HEX]()
+    comptime from_braced = UUID.parse_comptime[KNOWN_BRACED]()
+    comptime from_urn = UUID.parse_comptime[KNOWN_URN]()
+    comptime from_upper = UUID.parse_comptime[KNOWN_UPPER]()
+    assert_true(from_hex == COMPTIME_KNOWN)
+    assert_true(from_braced == COMPTIME_KNOWN)
+    assert_true(from_urn == COMPTIME_KNOWN)
+    assert_true(from_upper == COMPTIME_KNOWN)
+
+
 # =============================================================================
 # Parse: invalid inputs
 # =============================================================================
