@@ -14,6 +14,7 @@ or via pixi:
 """
 
 import libc
+from std.collections import Array
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from uuid import uuid4, uuid7
 from uuid._platform import _fill_urandom
