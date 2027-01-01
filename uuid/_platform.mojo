@@ -1,6 +1,7 @@
 """Cross-platform OS entropy, high-resolution time, and ChaCha20 CSPRNG pool.
 
-Provides zero-dependency POSIX FFI wrappers and SIMD cryptographic primitives:
+Provides POSIX wrappers, whose C declarations come from `libc`, and SIMD
+cryptographic primitives:
 - Cryptographically secure OS entropy (`getrandom` on Linux with `/dev/urandom`
   fallback; `arc4random_buf` on macOS).
 - Nanosecond-resolution wall-clock time via `clock_gettime(CLOCK_REALTIME)`.
@@ -11,9 +12,10 @@ Provides zero-dependency POSIX FFI wrappers and SIMD cryptographic primitives:
 """
 
 from std.collections import Array
-from std.ffi import external_call
 from std.memory import bitcast
 from std.sys.info import CompilationTarget
+
+import libc
 
 # 100-nanosecond intervals between Gregorian epoch (1582-10-15T00:00:00Z)
 # and Unix epoch (1970-01-01T00:00:00Z): 122192928000000000 = 0x01B21DD213814000.
@@ -50,7 +52,7 @@ struct _Timespec:
 def now_unix_ms() -> UInt64:
     """Return current Unix timestamp in milliseconds via `clock_gettime`."""
     var ts = _Timespec()
-    _ = external_call["clock_gettime", Int32](_CLOCK_REALTIME, Pointer(to=ts))
+    _ = libc.clock_gettime(_CLOCK_REALTIME, Pointer(to=ts))
     return UInt64(ts.tv_sec) * 1000 + UInt64(ts.tv_nsec) // 1_000_000
 
 
@@ -58,7 +60,7 @@ def now_unix_ms() -> UInt64:
 def now_unix_ns() -> UInt64:
     """Return current Unix timestamp in nanoseconds via `clock_gettime`."""
     var ts = _Timespec()
-    _ = external_call["clock_gettime", Int32](_CLOCK_REALTIME, Pointer(to=ts))
+    _ = libc.clock_gettime(_CLOCK_REALTIME, Pointer(to=ts))
     return UInt64(ts.tv_sec) * 1_000_000_000 + UInt64(ts.tv_nsec)
 
 
@@ -67,7 +69,7 @@ def now_gregorian_100ns() -> UInt64:
     """Return current 60-bit Gregorian timestamp (100-ns ticks since 1582-10-15).
     """
     var ts = _Timespec()
-    _ = external_call["clock_gettime", Int32](_CLOCK_REALTIME, Pointer(to=ts))
+    _ = libc.clock_gettime(_CLOCK_REALTIME, Pointer(to=ts))
     return (
         GREGORIAN_EPOCH_OFFSET_100NS
         + UInt64(ts.tv_sec) * 10_000_000
@@ -80,16 +82,14 @@ def _fill_urandom[
 ](ptr: Pointer[UInt8, origin], length: Int) raises:
     """Fallback entropy reader using POSIX `/dev/urandom`."""
     var path = String("/dev/urandom")
-    var fd = external_call["open", Int32](path.unsafe_ptr(), Int32(0))
+    var fd = libc.open(path.as_c_string_span(), 0)
     if fd < 0:
         raise Error("uuid: cannot open /dev/urandom (fd=" + String(fd) + ")")
     var offset = 0
     while offset < length:
-        var n = external_call["read", Int64](
-            fd, ptr.unsafe_offset(offset), Int64(length - offset)
-        )
+        var n = libc.read(fd, ptr.unsafe_offset(offset), UInt(length - offset))
         if n <= 0:
-            _ = external_call["close", Int32](fd)
+            _ = libc.close(fd)
             raise Error(
                 "uuid: short read from /dev/urandom ("
                 + String(offset)
@@ -98,7 +98,7 @@ def _fill_urandom[
                 + " bytes)"
             )
         offset += Int(n)
-    _ = external_call["close", Int32](fd)
+    _ = libc.close(fd)
 
 
 @always_inline
@@ -114,13 +114,13 @@ def fill_os_random[
         return
 
     comptime if CompilationTarget.is_macos():
-        external_call["arc4random_buf", NoneType](ptr, UInt(length))
+        libc.arc4random_buf(ptr, UInt(length))
     elif CompilationTarget.is_linux():
         var offset = 0
         var retries = 0
         while offset < length:
-            var n = external_call["getrandom", Int64](
-                ptr.unsafe_offset(offset), UInt(length - offset), UInt32(0)
+            var n = libc.getrandom(
+                ptr.unsafe_offset(offset), UInt(length - offset), 0
             )
             if n > 0:
                 offset += Int(n)

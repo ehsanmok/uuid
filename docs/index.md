@@ -27,7 +27,7 @@ On an Intel Xeon 8488C running Mojo 1.3, `uuid v1.0.0` generates cryptographical
 ## What it provides
 
 - All RFC 9562 versions and sentinels: `uuid1`, `uuid3` (MD5), `uuid4`, `uuid5` (SHA-1), `uuid6`, `uuid7`, `uuid8`, `UUID.nil()`, `UUID.max()`, and the four §6.6 namespaces (`NAMESPACE_DNS`, `NAMESPACE_URL`, `NAMESPACE_OID`, `NAMESPACE_X500`).
-- Zero external runtime dependencies: pure Mojo with direct POSIX `libc` calls (`getrandom` on Linux with `/dev/urandom` fallback, `arc4random_buf` on macOS, and `clock_gettime(CLOCK_REALTIME)`).
+- Pure Mojo with direct POSIX calls (`getrandom` on Linux with `/dev/urandom` fallback, `arc4random_buf` on macOS, and `clock_gettime(CLOCK_REALTIME)`), declared by [`libc`](https://github.com/magmalake/libc.mojo), its only dependency.
 - Caller-owned CSPRNG generators: `V4Generator`, `V7Generator`, `V6Generator`, `V1Generator`, and unified `Generator` run an OS-seeded RFC 8439 8-wide SIMD ChaCha20 CSPRNG with DJB fast-key-erasure forward secrecy, with no global mutable state and copy-safe re-seeding.
 - 32-lane branchless SIMD hex engine: vectorizes validation, nibble packing, case-insensitive decoding, and dashed 36-byte formatting across all 32 hex digits at once.
 - Standard Mojo value traits: `Equatable`, `Comparable` (big-endian unsigned 128-bit ordering), `Hashable` (native `Dict[UUID, V]` and `Set[UUID]` keys), `Writable`, `Defaultable`, `Copyable`, `ImplicitlyCopyable`, and `Movable`.
