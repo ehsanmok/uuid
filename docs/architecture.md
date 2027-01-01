@@ -7,7 +7,7 @@ summary: Deep dive into UUID's 16-byte SIMD register layout, 32-lane branchless 
 
 # Architecture and SIMD internals
 
-`uuid v1.0.0` keeps zero external runtime dependencies, stores every UUID in a single 16-byte register, and runs branchless SIMD paths for parsing, formatting, and CSPRNG expansion.
+`uuid v1.0.0` depends only on [`libc`](https://github.com/magmalake/libc.mojo) for its C declarations, stores every UUID in a single 16-byte register, and runs branchless SIMD paths for parsing, formatting, and CSPRNG expansion.
 
 ![uuid v1.0.0 architecture overview](diagrams/architecture-overview.excalidraw.svg)
 
